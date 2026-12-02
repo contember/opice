@@ -76,19 +76,11 @@ bunx opice test tests/login.test.ts --report   # writes .opice/report.html
 GitHub Actions live in [`.github/workflows/`](.github/workflows):
 
 - **`ci.yml`** — runs on every PR + push to main. Typechecks every package, generates buzola routes, builds the dashboard.
-- **`deploy.yml`** — push to `main` deploys `stage`; push to `deploy/prod` deploys `prod`. `workflow_dispatch` is also wired up as a manual backup with an env picker. Both targets run `bunx oblaka oblaka.ts --env=<env> --state-namespace=opice-state --remote`, which provisions D1 (`opice`) + R2 if missing (oblaka also auto-creates the `opice-state` KV namespace it stores resource state in), deploys the worker, then applies pending D1 migrations.
+- **`self-test.yml`** — manual: runs `apps/self-test` against the platform and reports it to the platform's own test project (`OPICE_DSN` repository secret).
+
+The platform runs as a fabrika application (`fabrika/`); fabrika deploys it, so this repo has no deploy workflow.
 
 Operator authentication is **Cloudflare Access** at the edge; authorization + audit + run-share capability tokens come from the **propustka** IAM Worker, reached over the `IAM` service binding (declared off-local in `oblaka.ts`). opice is not fully behind Access — anonymous run-share links + the machine ingest/read DSN plane reach the Worker directly (see `packages/worker/CLAUDE.md`).
-
-Required repository secrets:
-
-| Secret | Used by |
-| --- | --- |
-| `CLOUDFLARE_API_TOKEN` | oblaka + wrangler |
-| `CLOUDFLARE_ACCOUNT_ID` | oblaka + wrangler |
-| `OPICE_SELF_READ_TOKEN` | the self-test job (a global read DSN token, minted once in the dashboard) |
-
-Set distinct values per GitHub *environment* (`stage` / `prod`) and the workflow picks them up via the `environment:` key.
 
 ## v1 roadmap
 
