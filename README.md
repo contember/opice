@@ -75,12 +75,12 @@ bunx opice test tests/login.test.ts --report   # writes .opice/report.html
 
 GitHub Actions live in [`.github/workflows/`](.github/workflows):
 
-- **`ci.yml`** — runs on every PR + push to main. Typechecks every package, generates buzola routes, builds the dashboard.
+- **`ci.yml`** — runs on every PR + push to main. Typechecks every package, generates buzola routes, builds the dashboard, and installs, builds and checks `fabrika/`.
 - **`self-test.yml`** — manual: runs `apps/self-test` against the platform and reports it to the platform's own test project (`OPICE_DSN` repository secret).
 
 The platform runs as a fabrika application (`fabrika/`); fabrika deploys it, so this repo has no deploy workflow.
 
-Operator authentication is **Cloudflare Access** at the edge; authorization + audit + run-share capability tokens come from the **propustka** IAM Worker, reached over the `IAM` service binding (declared off-local in `oblaka.ts`). opice is not fully behind Access — anonymous run-share links + the machine ingest/read DSN plane reach the Worker directly (see `packages/worker/CLAUDE.md`).
+Operators sign in with a fabrika IAM session, CI reports with an IAM service key (`px_…`), and share links are a link mount bound to one run; the fabrika proxy enforces each endpoint (see `docs/design/fabrika-port.md`).
 
 ## v1 roadmap
 
