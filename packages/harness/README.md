@@ -152,5 +152,6 @@ export const setup: BrowserSetup = async (context) => {
 - `OPICE_REPORT_STRICT` — `1`/`true` to **fail the run** if reporting to the platform fails
   (default best-effort: a reporting failure is logged loudly but never reddens the test). Use
   it to catch a misconfigured token / unreachable endpoint that would otherwise leave CI green
-  while nothing reaches the dashboard. `opice test --fail-on-report-error` sets this for you.
+  while nothing reaches the dashboard. In CI it also fails the run when no reporter credentials
+  are set. `opice test --fail-on-report-error` sets this for you.
 ```
