@@ -137,6 +137,25 @@ test('a DSN that is set but unusable fails strict reporting', () => {
 	expect(reporter.reportingFailed()).toBe(true)
 })
 
+test('strict reporting in CI without any credentials fails the run', () => {
+	const reporter = configureFromEnv({ CI: 'true', OPICE_REPORT_STRICT: '1' })
+	expect(reporter.reportingFailed()).toBe(true)
+})
+
+test('strict reporting in CI with a service key missing fails the run', () => {
+	const reporter = configureFromEnv({ GITHUB_ACTIONS: 'true', OPICE_REPORT_STRICT: '1', OPICE_ENDPOINT: 'https://example.com', OPICE_PROJECT: 'proj' })
+	expect(reporter.reportingFailed()).toBe(true)
+})
+
+test('missing credentials fail neither a local strict run nor a CI run without strict', () => {
+	expect(configureFromEnv({ OPICE_REPORT_STRICT: '1' }).reportingFailed()).toBe(false)
+	expect(configureFromEnv({ CI: 'true' }).reportingFailed()).toBe(false)
+})
+
+test('OPICE_REPORT=never still opts a strict CI run without credentials out', () => {
+	expect(configureFromEnv({ CI: 'true', OPICE_REPORT_STRICT: '1', OPICE_REPORT: 'never' }).reportingFailed()).toBe(false)
+})
+
 test('a DSN of the old platform (with a password) does not configure reporting', () => {
 	const reporter = configureFromEnv({ OPICE_DSN: 'https://id:secret@example.com/proj', OPICE_REPORT: 'always' })
 	expect(reporter.reportingFailed()).toBe(false)

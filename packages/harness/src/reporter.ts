@@ -107,10 +107,10 @@ export interface ReporterConfig {
  * failure mode: a misconfigured token or an unreachable endpoint means the run
  * is silently NOT recorded, while CI stays green. Strict mode (opt in via
  * `OPICE_REPORT_STRICT` / `opice test --fail-on-report-error`) makes that loud —
- * a config/auth failure, or a run nothing was recorded of, fails the run (the
- * harness throws from a scenario's `afterAll`; the CLI escalates a failed
- * `POST /finish` to a non-zero exit). A single lost report does not: see
- * {@link Reporter.reportingFailed}.
+ * a config/auth failure, missing credentials in CI, or a run nothing was
+ * recorded of, fails the run (the harness throws from a scenario's `afterAll`;
+ * the CLI escalates a failed `POST /finish` to a non-zero exit). A single lost
+ * report does not: see {@link Reporter.reportingFailed}.
  */
 let strictReporting = false
 
@@ -224,7 +224,7 @@ export interface Reporter {
 }
 
 class NoopReporter implements Reporter {
-	/** `unusable`: a DSN was set but cannot report here, which strict reporting must fail on. */
+	/** `unusable`: reporting is misconfigured (an unusable DSN, or no credentials in CI), which strict reporting must fail on. */
 	constructor(private readonly unusable = false) {}
 	async startScenario(input: ScenarioStart): Promise<string> {
 		return `noop-${input.name}-${Date.now()}`
@@ -623,10 +623,6 @@ export function configureFromEnv(env: NodeJS.ProcessEnv = process.env): Reporter
 		setReporter(reporter)
 		return reporter
 	}
-	if (!endpoint || !projectId || !key) {
-		if (strictReporting) warnStrictNoop('reporter credentials are not configured (no OPICE_DSN / OPICE_* vars)')
-		return new NoopReporter()
-	}
 	// Reporting is opt-in outside CI. A local `bun test` while authoring would
 	// otherwise stream half-finished runs onto the shared dashboard (they never
 	// get the CLI's POST /finish, so they'd sit there as "running" forever).
@@ -635,6 +631,17 @@ export function configureFromEnv(env: NodeJS.ProcessEnv = process.env): Reporter
 	const isCI = !!(env['CI'] || env['GITHUB_ACTIONS'])
 	const mode = (env['OPICE_REPORT'] ?? 'auto').toLowerCase()
 	const shouldReport = mode === 'never' ? false : mode === 'always' ? true : isCI
+	if (!endpoint || !projectId || !key) {
+		if (strictReporting && isCI && shouldReport) {
+			// A CI run asked to fail when reporting fails, yet nothing could ever be reported: a missing secret.
+			console.error('[opice] OPICE_REPORT_STRICT is set in CI but reporter credentials are not configured (no OPICE_DSN, or OPICE_ENDPOINT / OPICE_PROJECT / OPICE_KEY incomplete). Nothing will be reported, so the run fails.')
+			const reporter = new NoopReporter(true)
+			setReporter(reporter)
+			return reporter
+		}
+		if (strictReporting) warnStrictNoop('reporter credentials are not configured (no OPICE_DSN / OPICE_* vars)')
+		return new NoopReporter()
+	}
 	if (!shouldReport) {
 		if (strictReporting) warnStrictNoop(`reporting is disabled here (OPICE_REPORT=${mode}, CI=${isCI})`)
 		return new NoopReporter()
