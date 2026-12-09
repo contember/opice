@@ -59,7 +59,7 @@ jobs:
         working-directory: packages/harness
         run: bun x playwright install --only-shell chromium
 
-      # apps/self-test drives the deployed stage dashboard and needs OPICE_SELF_READ_TOKEN.
+      # apps/self-test drives the deployed platform; self-test.yml runs it on dispatch.
       - name: Test packages
         run: bun test ./packages
 
