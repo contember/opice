@@ -152,6 +152,10 @@ test('missing credentials fail neither a local strict run nor a CI run without s
 	expect(configureFromEnv({ CI: 'true' }).reportingFailed()).toBe(false)
 })
 
+test('OPICE_REPORT=never still opts a strict CI run without credentials out', () => {
+	expect(configureFromEnv({ CI: 'true', OPICE_REPORT_STRICT: '1', OPICE_REPORT: 'never' }).reportingFailed()).toBe(false)
+})
+
 test('a DSN of the old platform (with a password) does not configure reporting', () => {
 	const reporter = configureFromEnv({ OPICE_DSN: 'https://id:secret@example.com/proj', OPICE_REPORT: 'always' })
 	expect(reporter.reportingFailed()).toBe(false)
