@@ -59,7 +59,7 @@ function ProjectPage({ slug }: { slug: string }) {
 					icon={<InboxIcon size={32} />}
 					title="No runs yet"
 				>
-					Wire <code>OPICE_PROJECT</code>, <code>OPICE_API_KEY</code> and{' '}
+					Wire <code>OPICE_PROJECT</code>, <code>OPICE_KEY</code> and{' '}
 					<code>OPICE_ENDPOINT</code> in your CI to start streaming runs.
 				</EmptyState>
 			) : (
