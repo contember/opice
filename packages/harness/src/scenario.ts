@@ -514,12 +514,7 @@ export async function settleWithin(promise: Promise<unknown>, budgetMs: number):
 	}
 }
 
-/**
- * Strict reporting: reporting broken badly enough that the dashboard won't have
- * this run (see {@link Reporter.reportingFailed}) must turn it red. Called from an
- * afterAll, so the throw makes bun exit non-zero even when every assertion
- * passed. The detail was already logged at the point of failure.
- */
+/** Strict reporting: a broken report fails the run from an afterAll, after every assertion passed. */
 function failOnStrictReportingFailure(reporter: Reporter): void {
 	if (isStrictReporting() && reporter.reportingFailed()) {
 		throw new Error(
@@ -530,40 +525,45 @@ function failOnStrictReportingFailure(reporter: Reporter): void {
 	}
 }
 
+/** Outlasts a skip report's full retry budget (4 requests × 10s timeout + backoff). */
+const SKIP_STRICT_REPORT_BUDGET_MS = 60_000
+
 /**
  * Register a scenario the tier filter excluded. It's reported to the platform as
  * `skipped` (so the dashboard shows it alongside what ran) but never opens a
  * browser. The report runs in a real — instant, browser-free — `test`, not a
  * `test.skip`: bun won't run a describe's hooks if every test in it is skipped,
  * so a skip body is the only place left to POST from. With reporting off (local
- * authoring), the body is a no-op against the NoopReporter. The body never fails;
- * only strict reporting, in the afterAll, can — so a run whose every scenario is
- * skipped still fails on a misconfigured or unreachable platform.
+ * authoring), the body is a no-op against the NoopReporter.
  */
 function registerSkipped(meta: BrowserTestMeta, tier: Tier, testFile: string | undefined, reporter: Reporter): void {
 	noteSkipped(meta.name)
 	const { describe, afterAll, test } = bunTest()
 	const reason = `tier '${tier}' above the selected tier '${getSelectedTier()}'`
 	describe(meta.name, () => {
+		let report: Promise<void> = Promise.resolve()
 		test('skipped (tier)', async () => {
+			report = reporter.skipScenario({
+				name: meta.name,
+				hash: meta.hash,
+				testFile,
+				feature: meta.feature,
+				seeds: meta.seeds,
+				roles: meta.roles,
+				tier,
+				reason,
+			})
 			// Bounded, and never rethrown: reporting a skip must not fail the run —
 			// see SKIP_REPORT_BUDGET_MS for why a bare try/catch isn't enough.
-			await settleWithin(
-				reporter.skipScenario({
-					name: meta.name,
-					hash: meta.hash,
-					testFile,
-					feature: meta.feature,
-					seeds: meta.seeds,
-					roles: meta.roles,
-					tier,
-					reason,
-				}),
-				SKIP_REPORT_BUDGET_MS,
-			)
+			await settleWithin(report, SKIP_REPORT_BUDGET_MS)
 			// Explicit, so this never silently rides on bun's default timeout again.
 		}, { timeout: SKIP_REPORT_BUDGET_MS * 2 })
-		afterAll(() => failOnStrictReportingFailure(reporter))
+		afterAll(async () => {
+			if (!isStrictReporting()) return
+			// Strict waits out the retries, so an unreachable platform is counted, not abandoned.
+			await report.catch(() => {})
+			failOnStrictReportingFailure(reporter)
+		}, SKIP_STRICT_REPORT_BUDGET_MS)
 	})
 }
 

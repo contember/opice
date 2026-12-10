@@ -29,6 +29,19 @@ test('a strict run with an unusable DSN fails even when every scenario is tier-s
 	expect(output).toContain('strict reporting is on')
 }, 30_000)
 
+test('a strict run fails when the platform is unreachable and every scenario is tier-skipped', async () => {
+	// Nothing listens on port 9: each attempt is refused at once, so only the retry backoff (~4.3s) passes.
+	const { exitCode, output } = await runAllSkipped({ OPICE_ENDPOINT: 'http://127.0.0.1:9', OPICE_PROJECT: 'proj', OPICE_KEY: 'px_test', OPICE_REPORT: 'always', OPICE_REPORT_STRICT: '1' })
+	expect(exitCode, output).toBe(1)
+	expect(output).toContain('strict reporting is on')
+}, 30_000)
+
+test('a local strict run without credentials passes when every scenario is tier-skipped', async () => {
+	const { exitCode, output } = await runAllSkipped({ OPICE_REPORT_STRICT: '1' })
+	expect(exitCode, output).toBe(0)
+	expect(output).toContain('1 pass')
+}, 30_000)
+
 test('a CI run without strict reporting still passes when every scenario is tier-skipped', async () => {
 	const { exitCode, output } = await runAllSkipped({ CI: 'true' })
 	expect(exitCode, output).toBe(0)
