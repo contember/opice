@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { configureFromEnv, fitInput, type Reporter, type ScenarioStart } from './reporter.js'
@@ -184,3 +184,20 @@ test('a platform that records nothing at all fails reporting once retries are sp
 	await expect(reporter.startScenario(scenario)).rejects.toThrow()
 	expect(reporter.reportingFailed()).toBe(true)
 }, 15_000)
+
+test('the variables the dashboard project page names configure reporting', async () => {
+	const page = readFileSync(new URL('../../dashboard/src/routes/projects/detail.tsx', import.meta.url), 'utf8')
+	const named = [...page.matchAll(/<code>(OPICE_[A-Z_]+)<\/code>/g)].map(m => m[1] ?? '')
+	const authorizations: (string | null)[] = []
+	handler = (req) => {
+		authorizations.push(req.headers.get('authorization'))
+		return ok()
+	}
+	server = Bun.serve({ port: 0, fetch: (req) => handler(req) })
+	const values: Record<string, string> = { OPICE_ENDPOINT: server.url.origin, OPICE_PROJECT: 'proj', OPICE_KEY: 'px_test' }
+	// A name the harness does not read gets a value too, so only the names decide whether reporting is configured.
+	const env = Object.fromEntries(named.map(name => [name, values[name] ?? 'px_test']))
+	const reporter = configureFromEnv({ ...env, OPICE_REPORT: 'always' })
+	await reporter.startScenario(scenario)
+	expect(authorizations).toContain('Bearer px_test')
+})
