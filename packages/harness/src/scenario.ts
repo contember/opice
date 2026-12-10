@@ -409,18 +409,8 @@ export function browserTest(meta: BrowserTestMeta, fn: () => void | Promise<void
 				}
 			}
 			currentScenarioId = null
-			// Strict reporting: reporting broken badly enough that the dashboard won't
-			// have this run (see reportingFailed) must turn it red. afterAll always runs
-			// (beforeAll catches its own report failures), so throwing here is enough to
-			// make bun exit non-zero even when every assertion passed. The detail was
-			// already logged at the point of failure (reporter.noteFailure).
-			if (isStrictReporting() && reporter.reportingFailed()) {
-				throw new Error(
-					`[opice] reporting to the platform failed and strict reporting is on `
-					+ `(OPICE_REPORT_STRICT / opice test --fail-on-report-error) — failing the run. `
-					+ `See the [opice] reporter error(s) above for the cause.`,
-				)
-			}
+			// afterAll always runs (beforeAll catches its own report failures).
+			failOnStrictReportingFailure(reporter)
 			// Budget covers the slowest teardown path: the video upload (its own ~30s
 			// cap) and flush (~15s) run concurrently, so worst case is ~max(30s, 15s)
 			// plus teardown — comfortably inside this. Each returns as soon as its work
@@ -524,6 +514,20 @@ export async function settleWithin(promise: Promise<unknown>, budgetMs: number):
 	}
 }
 
+/** Strict reporting: a broken report fails the run from an afterAll, after every assertion passed. */
+function failOnStrictReportingFailure(reporter: Reporter): void {
+	if (isStrictReporting() && reporter.reportingFailed()) {
+		throw new Error(
+			`[opice] reporting to the platform failed and strict reporting is on `
+			+ `(OPICE_REPORT_STRICT / opice test --fail-on-report-error) — failing the run. `
+			+ `See the [opice] reporter error(s) above for the cause.`,
+		)
+	}
+}
+
+/** Outlasts a skip report's full retry budget (4 requests × 10s timeout + backoff). */
+const SKIP_STRICT_REPORT_BUDGET_MS = 60_000
+
 /**
  * Register a scenario the tier filter excluded. It's reported to the platform as
  * `skipped` (so the dashboard shows it alongside what ran) but never opens a
@@ -534,27 +538,32 @@ export async function settleWithin(promise: Promise<unknown>, budgetMs: number):
  */
 function registerSkipped(meta: BrowserTestMeta, tier: Tier, testFile: string | undefined, reporter: Reporter): void {
 	noteSkipped(meta.name)
-	const { describe, test } = bunTest()
+	const { describe, afterAll, test } = bunTest()
 	const reason = `tier '${tier}' above the selected tier '${getSelectedTier()}'`
 	describe(meta.name, () => {
+		let report: Promise<void> = Promise.resolve()
 		test('skipped (tier)', async () => {
+			report = reporter.skipScenario({
+				name: meta.name,
+				hash: meta.hash,
+				testFile,
+				feature: meta.feature,
+				seeds: meta.seeds,
+				roles: meta.roles,
+				tier,
+				reason,
+			})
 			// Bounded, and never rethrown: reporting a skip must not fail the run —
 			// see SKIP_REPORT_BUDGET_MS for why a bare try/catch isn't enough.
-			await settleWithin(
-				reporter.skipScenario({
-					name: meta.name,
-					hash: meta.hash,
-					testFile,
-					feature: meta.feature,
-					seeds: meta.seeds,
-					roles: meta.roles,
-					tier,
-					reason,
-				}),
-				SKIP_REPORT_BUDGET_MS,
-			)
+			await settleWithin(report, SKIP_REPORT_BUDGET_MS)
 			// Explicit, so this never silently rides on bun's default timeout again.
 		}, { timeout: SKIP_REPORT_BUDGET_MS * 2 })
+		afterAll(async () => {
+			if (!isStrictReporting()) return
+			// Strict waits out the retries, so an unreachable platform is counted, not abandoned.
+			await report.catch(() => {})
+			failOnStrictReportingFailure(reporter)
+		}, SKIP_STRICT_REPORT_BUDGET_MS)
 	})
 }
 
