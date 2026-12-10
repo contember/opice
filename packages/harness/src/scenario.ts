@@ -409,18 +409,8 @@ export function browserTest(meta: BrowserTestMeta, fn: () => void | Promise<void
 				}
 			}
 			currentScenarioId = null
-			// Strict reporting: reporting broken badly enough that the dashboard won't
-			// have this run (see reportingFailed) must turn it red. afterAll always runs
-			// (beforeAll catches its own report failures), so throwing here is enough to
-			// make bun exit non-zero even when every assertion passed. The detail was
-			// already logged at the point of failure (reporter.noteFailure).
-			if (isStrictReporting() && reporter.reportingFailed()) {
-				throw new Error(
-					`[opice] reporting to the platform failed and strict reporting is on `
-					+ `(OPICE_REPORT_STRICT / opice test --fail-on-report-error) — failing the run. `
-					+ `See the [opice] reporter error(s) above for the cause.`,
-				)
-			}
+			// afterAll always runs (beforeAll catches its own report failures).
+			failOnStrictReportingFailure(reporter)
 			// Budget covers the slowest teardown path: the video upload (its own ~30s
 			// cap) and flush (~15s) run concurrently, so worst case is ~max(30s, 15s)
 			// plus teardown — comfortably inside this. Each returns as soon as its work
@@ -525,16 +515,34 @@ export async function settleWithin(promise: Promise<unknown>, budgetMs: number):
 }
 
 /**
+ * Strict reporting: reporting broken badly enough that the dashboard won't have
+ * this run (see {@link Reporter.reportingFailed}) must turn it red. Called from an
+ * afterAll, so the throw makes bun exit non-zero even when every assertion
+ * passed. The detail was already logged at the point of failure.
+ */
+function failOnStrictReportingFailure(reporter: Reporter): void {
+	if (isStrictReporting() && reporter.reportingFailed()) {
+		throw new Error(
+			`[opice] reporting to the platform failed and strict reporting is on `
+			+ `(OPICE_REPORT_STRICT / opice test --fail-on-report-error) — failing the run. `
+			+ `See the [opice] reporter error(s) above for the cause.`,
+		)
+	}
+}
+
+/**
  * Register a scenario the tier filter excluded. It's reported to the platform as
  * `skipped` (so the dashboard shows it alongside what ran) but never opens a
  * browser. The report runs in a real — instant, browser-free — `test`, not a
  * `test.skip`: bun won't run a describe's hooks if every test in it is skipped,
  * so a skip body is the only place left to POST from. With reporting off (local
- * authoring), the body is a no-op against the NoopReporter.
+ * authoring), the body is a no-op against the NoopReporter. The body never fails;
+ * only strict reporting, in the afterAll, can — so a run whose every scenario is
+ * skipped still fails on a misconfigured or unreachable platform.
  */
 function registerSkipped(meta: BrowserTestMeta, tier: Tier, testFile: string | undefined, reporter: Reporter): void {
 	noteSkipped(meta.name)
-	const { describe, test } = bunTest()
+	const { describe, afterAll, test } = bunTest()
 	const reason = `tier '${tier}' above the selected tier '${getSelectedTier()}'`
 	describe(meta.name, () => {
 		test('skipped (tier)', async () => {
@@ -555,6 +563,7 @@ function registerSkipped(meta: BrowserTestMeta, tier: Tier, testFile: string | u
 			)
 			// Explicit, so this never silently rides on bun's default timeout again.
 		}, { timeout: SKIP_REPORT_BUDGET_MS * 2 })
+		afterAll(() => failOnStrictReportingFailure(reporter))
 	})
 }
 
