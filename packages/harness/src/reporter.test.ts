@@ -156,6 +156,16 @@ test('OPICE_REPORT=never still opts a strict CI run without credentials out', ()
 	expect(configureFromEnv({ CI: 'true', OPICE_REPORT_STRICT: '1', OPICE_REPORT: 'never' }).reportingFailed()).toBe(false)
 })
 
+test('CI=false is a local run: it neither reports by itself nor fails strict reporting without credentials', () => {
+	const dsn = 'https://px_test@example.com/proj'
+	expect(configureFromEnv({ CI: 'false', OPICE_DSN: dsn }).constructor.name).toBe('NoopReporter')
+	expect(configureFromEnv({ CI: '0', OPICE_REPORT_STRICT: '1' }).reportingFailed()).toBe(false)
+})
+
+test('a CI that names itself in CI still counts as CI', () => {
+	expect(configureFromEnv({ CI: 'woodpecker', OPICE_DSN: 'https://px_test@example.com/proj' }).constructor.name).toBe('HttpReporter')
+})
+
 test('a DSN of the old platform (with a password) does not configure reporting', () => {
 	const reporter = configureFromEnv({ OPICE_DSN: 'https://id:secret@example.com/proj', OPICE_REPORT: 'always' })
 	expect(reporter.reportingFailed()).toBe(false)

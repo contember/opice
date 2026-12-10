@@ -19,7 +19,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { parseOpiceDsn } from './dsn.js'
-import { isTruthy } from './env.js'
+import { isSetAndNotOff, isTruthy } from './env.js'
 import { FileReporter } from './file-reporter.js'
 import { resolveSelectedTier } from './tier.js'
 
@@ -628,7 +628,7 @@ export function configureFromEnv(env: NodeJS.ProcessEnv = process.env): Reporter
 	// get the CLI's POST /finish, so they'd sit there as "running" forever).
 	// CI reports automatically; OPICE_REPORT=always forces it locally, =never
 	// silences it everywhere.
-	const isCI = !!(env['CI'] || env['GITHUB_ACTIONS'])
+	const isCI = isSetAndNotOff(env['CI']) || isSetAndNotOff(env['GITHUB_ACTIONS'])
 	const mode = (env['OPICE_REPORT'] ?? 'auto').toLowerCase()
 	const shouldReport = mode === 'never' ? false : mode === 'always' ? true : isCI
 	if (!endpoint || !projectId || !key) {
